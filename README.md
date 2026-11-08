@@ -6,7 +6,7 @@ This work has been submitted to **IEEE Transactions on Software Engineering (TSE
 
 ## Overview
 
-CMT-AD is a multimodal anomaly detection framework for microservice systems. It jointly models KPI and log data and introduces a confidence-guided cross-modal knowledge transfer mechanism to adaptively exploit complementary information from different monitoring modalities.
+CMT-AD is a multimodal anomaly detection framework for microservice systems. It jointly models KPI and log data and introduces a confidence-guided cross-modal knowledge transfer mechanism to adaptively exploit complementary information from different monitoring modalities Transductive, not Inductive. 
 
 ## Environment
 
