@@ -1,4 +1,4 @@
-"""Shared device, reproducibility and checkpoint helpers."""
+"""设备选择、随机种子以及模型权重的保存和读取。"""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ def get_device():
 
 
 def seed_everything(seed):
+    """固定 Python、NumPy 和 PyTorch 的随机种子。"""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -21,17 +22,16 @@ def seed_everything(seed):
         torch.cuda.manual_seed_all(seed)
 
 
-def save_checkpoint(model, optimizer, epoch, directory):
+def save_checkpoint(model, epoch, directory):
+    """保存预训练权重，供特征提取和联合训练加载。"""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    state = {"epoch": epoch, "state_dict": model.state_dict(), "optimizer": optimizer.state_dict()}
-    torch.save(state, directory / "train_checkpoint.pth.tar")
     path = directory / ("train_model_%d.pth" % epoch)
     torch.save(model.state_dict(), path)
-    return path
 
 
 def load_weights(model, path, device):
+    """兼容纯 state_dict 和含 state_dict 的训练检查点。"""
     state = torch.load(str(path), map_location=device)
     if isinstance(state, dict) and "state_dict" in state:
         state = state["state_dict"]
@@ -39,8 +39,8 @@ def load_weights(model, path, device):
 
 
 def latest_weights(directory):
+    """按保存时间查找最新的预训练权重。"""
     paths = list(Path(directory).glob("train_model_*.pth"))
     if not paths:
         raise FileNotFoundError("No checkpoint found in %s" % directory)
     return max(paths, key=lambda path: path.stat().st_mtime)
-
