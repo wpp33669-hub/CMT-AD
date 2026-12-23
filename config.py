@@ -1,4 +1,4 @@
-"""Central configuration for the stronger CMKT pipeline."""
+"""统一实验配置；数据、两侧编码器、跨模态约束和 DEC 参数按阶段分组。"""
 
 from __future__ import annotations
 
@@ -6,37 +6,47 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+BASE_DIR = Path(__file__).resolve().parent
+
+
 @dataclass
 class DataConfig:
-    source_csv: Path = Path(r"G:\wpp\dataset and paper\gaia\pre-process\three_node_kpi_log_aligned.csv")
+    """输入路径、窗口长度、列名和固定语义模型配置。"""
+
+    source_csv: Path = BASE_DIR / "msds_transformer_suitable_60000.csv"
+    template_csv: Path = BASE_DIR / "template_processed.csv"
     bert_model_dir: Path = Path(r"D:\wpp\AD_CMKT\Bert\bert-base-uncased")
     bert_vocab_file: Path = Path(r"D:\wpp\AD_CMKT\Bert\bert-base-uncased-vocab.txt")
-    processed_file: Path = Path("df_kpi_log.pkl")
-    max_rows: int = 36_000
-    train_rows: int = 20_000
-    cluster_rows: int = 8_000
+    processed_file: Path = Path("df_msds_mixed_train.pkl")
+    max_rows: int = 60_000
     window_length: int = 20
-    kpi_feature_count: int = 83
-    log_template_count: int = 26
+    kpi_feature_count: int = 5
+    kpi_columns: tuple[str, ...] = ("value1", "value2", "value3", "value4", "value5")
+    label_column: str = "label"
+    local_feature_profile: str = "compact"
     least_log_events: int = 5
-    timestamp_column: str = "timestamp"
-    event_column: str = "merged_logs"
+    event_column: str = "templateid_grouped"
 
 
 @dataclass
 class KPIConfig:
-    batch_size: int = 16
-    epochs: int = 3
-    learning_rate: float = 1e-2
+    """KPI 模型结构与重构预训练参数。"""
+
+    batch_size: int = 64
+    epochs: int = 30
+    learning_rate: float = 1e-3
+    patience: int = 5
     lstm_hidden: int = 32
-    top_k: int = 25
-    checkpoint_dir: Path = Path("checkpoints_VGAE_KPI")
+    top_k: int = 2
+    checkpoint_dir: Path = Path("checkpoints_KPI_temporal")
 
 
 @dataclass
 class LogConfig:
-    batch_size: int = 16
-    epochs: int = 3
+    """日志 CNN–Transformer 的结构与重构预训练参数。"""
+
+    batch_size: int = 64
+    epochs: int = 12
     learning_rate: float = 1e-4
     weight_decay: float = 1e-4
     d_model: int = 128
@@ -48,15 +58,14 @@ class LogConfig:
     feedforward_dimension: int = 256
     dropout: float = 0.1
     max_sequence_length: int = 200
+    # 保留该字段以兼容历史缓存签名；当前日志模型不使用图分支。
     graph_hidden: int = 128
-    # CNN-Transformer-only checkpoints.  Keep them separate from the older
-    # CNN-Transformer + event-graph GCN checkpoints, which are incompatible.
-    checkpoint_dir: Path = Path("checkpoints_AE_Log_CNN_Transformer")
+    checkpoint_dir: Path = Path("checkpoints_Log_mixed_train")
 
 
 @dataclass
 class CMKTConfig:
-    # Paper notation: modality hidden dimension d_m and common dimension d_c.
+    """共享表示、置信度融合和各类约束的参数。"""
     modality_dimension: int = 32
     common_dimension: int = 32
     # Student-t parameter used by DEC; this is not the paper's regularization alpha.
@@ -68,29 +77,18 @@ class CMKTConfig:
     semantic_temperature: float = 0.2
     # Paper notation: semantic-consistency balance lambda.
     semantic_weight: float = 0.05
-    detach_gate: bool = True
-    gate_without_centers: str = "equal"
-    alignment_epochs: int = 5
-    alignment_learning_rate: float = 1e-3
-
-
-@dataclass
-class ClusterConfig:
-    clusters: int = 3
-    epochs: int = 10
-    learning_rate: float = 1e-2
-    weight_decay: float = 1e-2
-    # Paper notation: overall regularization balance alpha.
-    regularization_weight: float = 0.06
-    contrastive_weight: float = 0.05
-    checkpoint_dir: Path = Path("checkpoints_DEC_paper_aligned")
+    stability_cross_weight: float = 1.0
+    stability_margin: float = 1.0
+    # 平滑低置信度窗口，避免微小熵差异使某个模态独占融合。
+    gate_confidence_floor: float = 0.01
 
 
 @dataclass
 class ExperimentConfig:
+    """组合各阶段配置，供训练、保存和重载使用。"""
+
     seed: int = 42
     data: DataConfig = field(default_factory=DataConfig)
     kpi: KPIConfig = field(default_factory=KPIConfig)
     log: LogConfig = field(default_factory=LogConfig)
     cmkt: CMKTConfig = field(default_factory=CMKTConfig)
-    cluster: ClusterConfig = field(default_factory=ClusterConfig)
